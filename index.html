@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Чтение PDF, Word, FB2 и текстовых документов по одному слову с настраиваемой скоростью, шрифтом и цветом." />
+  <title>RSVP Reader — документы по словам</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%238b7cf6'/%3E%3Ctext x='32' y='44' font-family='Georgia,serif' font-size='34' fill='white' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">R</span> <span class="brand-name">RSVP Reader</span></div>
+    <div class="doc-info" id="docInfo"></div>
+    <div class="top-actions">
+      <label class="btn primary" for="fileInput">Открыть файл</label>
+      <input type="file" id="fileInput" accept=".pdf,.docx,.doc,.rtf,.fb2,.txt,.text,application/pdf,application/msword,application/rtf,application/x-fictionbook+xml,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" hidden />
+      <button class="btn icon-only sidebar-toggle" id="sidebarToggle" aria-label="Настройки" title="Настройки">⚙</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" id="stage">
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-icon" aria-hidden="true">📄</div>
+        <h1>Перетащите документ сюда</h1>
+        <p>PDF, Word (DOC/DOCX), FB2, RTF или TXT — и читайте его слово за словом</p>
+        <label class="btn primary" for="fileInput">Выбрать файл</label>
+        <p class="dropzone-note">Для PDF нужен текстовый слой: сканы без распознавания не поддерживаются</p>
+        <p class="error" id="dropzoneError" hidden></p>
+      </div>
+
+      <div class="reader" id="reader" hidden>
+        <div class="word" id="word"></div>
+        <div class="reader-hint" id="readerHint"></div>
+      </div>
+
+      <div class="loading" id="loading" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="loading-text" id="loadingText">Загрузка…</div>
+        <div class="loading-bar"><div id="loadingBar"></div></div>
+      </div>
+    </section>
+
+    <aside class="sidebar" id="sidebar" aria-label="Настройки и закладки">
+      <div class="sidebar-head">
+        <h2>Настройки</h2>
+        <button class="btn icon-only" id="sidebarClose" aria-label="Закрыть настройки">✕</button>
+      </div>
+
+      <div class="field">
+        <label for="fontFamily">Шрифт</label>
+        <select id="fontFamily">
+          <option value="Georgia, 'Times New Roman', serif">Georgia</option>
+          <option value="'Times New Roman', Times, serif">Times New Roman</option>
+          <option value="Arial, Helvetica, sans-serif">Arial</option>
+          <option value="'Segoe UI', Tahoma, sans-serif">Segoe UI</option>
+          <option value="Verdana, Geneva, sans-serif">Verdana</option>
+          <option value="'Courier New', Courier, monospace">Courier New</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="fontSizeRange">Размер шрифта <span class="value" id="fontSizeValue">64 px</span></label>
+        <input type="range" id="fontSizeRange" min="24" max="200" step="1" value="64" />
+      </div>
+
+      <div class="field">
+        <label for="color">Цвет текста <span class="value" id="colorValue">#F2F1EA</span></label>
+        <div class="row">
+          <input type="color" id="color" value="#f2f1ea" />
+          <span class="muted">Цвет слова в области чтения.</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="background">Цвет фона <span class="value" id="backgroundValue">#0C0E12</span></label>
+        <div class="row">
+          <input type="color" id="background" value="#0c0e12" />
+          <span class="muted">Фон области чтения.</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="speedRange">Скорость <span class="value" id="speedValue">4,0 слов/с</span></label>
+        <input type="range" id="speedRange" min="0.5" max="20" step="0.1" value="4" />
+        <div class="hint" id="speedHint">≈ 240 слов в минуту</div>
+      </div>
+
+      <hr class="divider" />
+
+      <div class="bookmarks-head">
+        <h2>Закладки</h2>
+        <button class="btn small" id="addBookmark" disabled>+ Добавить</button>
+      </div>
+      <p class="muted" id="bookmarksEmpty">Загрузите документ, чтобы добавлять закладки.</p>
+      <ul class="bookmarks" id="bookmarks"></ul>
+
+      <hr class="divider" />
+
+      <div class="shortcuts">
+        <h2>Горячие клавиши</h2>
+        <p><kbd>Пробел</kbd> пауза / продолжить</p>
+        <p><kbd>←</kbd> <kbd>→</kbd> слово назад / вперёд</p>
+        <p><kbd>↑</kbd> <kbd>↓</kbd> скорость</p>
+        <p><kbd>B</kbd> добавить закладку</p>
+        <p><kbd>R</kbd> начать заново</p>
+        <p><kbd>F</kbd> полноэкранный режим</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="player">
+    <div class="player-controls">
+      <button class="btn icon-only" id="restartBtn" title="Начать с начала" aria-label="Начать с начала" disabled>⟲</button>
+      <button class="btn play" id="playBtn" title="Пауза / продолжить" aria-label="Воспроизвести" disabled>▶</button>
+    </div>
+    <div class="progress-wrap">
+      <input type="range" id="progress" min="0" max="0" value="0" step="1" disabled aria-label="Позиция в тексте" />
+      <div class="player-meta">
+        <span id="counter">Файл не загружен</span>
+        <span id="speedLabel">4,0 слов/с</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/cfb.min.js"></script>
+  <script src="vendor/mammoth.browser.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
