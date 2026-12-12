@@ -1,0 +1,66 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.rsvp.reader'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.rsvp.reader"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*']
+        }
+    }
+}
+
+dependencies {
+    // Выравниваем версии Kotlin-модулей: иначе kotlin-stdlib-jdk7/jdk8
+    // из разных библиотек конфликтуют с kotlin-stdlib (duplicate classes).
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.activity:activity:1.9.2'
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.core:core:1.13.1'
+}
+
+// При каждой сборке копируем актуальные файлы веб-приложения в APK.
+def webSourceDir = rootProject.projectDir.parentFile
+tasks.register('syncWebAssets', Sync) {
+    from(webSourceDir) {
+        include 'index.html'
+        include 'styles.css'
+        include 'app.js'
+        include 'sniff.js'
+        include 'doc.js'
+        include 'rtf.js'
+        include 'html.js'
+        include 'fb2.js'
+        include 'vendor/**'
+    }
+    into layout.projectDirectory.dir('src/main/assets/www')
+}
+
+tasks.named('preBuild').configure {
+    dependsOn 'syncWebAssets'
+}

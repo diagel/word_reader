@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="description" content="Чтение PDF, Word, FB2 и текстовых документов по одному слову с настраиваемой скоростью, шрифтом и цветом." />
   <title>RSVP Reader — документы по словам</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%238b7cf6'/%3E%3Ctext x='32' y='44' font-family='Georgia,serif' font-size='34' fill='white' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E" />
@@ -40,6 +40,8 @@
         <div class="loading-text" id="loadingText">Загрузка…</div>
         <div class="loading-bar"><div id="loadingBar"></div></div>
       </div>
+
+      <button class="focus-exit" id="focusExit" type="button" title="Выйти из полноэкранного режима" aria-label="Выйти из полноэкранного режима">✕</button>
     </section>
 
     <aside class="sidebar" id="sidebar" aria-label="Настройки и закладки">
@@ -114,6 +116,7 @@
     <div class="player-controls">
       <button class="btn icon-only" id="restartBtn" title="Начать с начала" aria-label="Начать с начала" disabled>⟲</button>
       <button class="btn play" id="playBtn" title="Пауза / продолжить" aria-label="Воспроизвести" disabled>▶</button>
+      <button class="btn icon-only" id="focusBtn" title="Полноэкранный режим" aria-label="Полноэкранный режим" disabled>⛶</button>
     </div>
     <div class="progress-wrap">
       <input type="range" id="progress" min="0" max="0" value="0" step="1" disabled aria-label="Позиция в тексте" />

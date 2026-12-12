@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="reader_background">#0C0E12</color>
+    <color name="reader_accent">#8B7CF6</color>
+</resources>

@@ -44,6 +44,7 @@ body {
   font-size: 14px;
   display: flex;
   flex-direction: column;
+  height: 100vh;
   height: 100dvh;
   overflow: hidden;
 }
@@ -732,6 +733,39 @@ kbd {
 
 /* ---------- fullscreen reader ---------- */
 
+.focus-exit {
+  display: none;
+}
+
+body.focus-mode .focus-exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  z-index: 60;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.4;
+  transition: opacity 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.focus-mode .focus-exit:hover,
+body.focus-mode .focus-exit:focus-visible {
+  opacity: 1;
+  outline: none;
+}
+
 body.focus-mode .topbar,
 body.focus-mode .sidebar,
 body.focus-mode .player,
@@ -744,7 +778,11 @@ body.focus-mode .layout {
 }
 
 body.focus-mode .stage {
-  padding: 0;
+  padding:
+    env(safe-area-inset-top)
+    env(safe-area-inset-right)
+    env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   background: var(--reader-bg);
 }
 

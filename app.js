@@ -26,6 +26,8 @@ const els = {
   docInfo: $('#docInfo'),
   playBtn: $('#playBtn'),
   restartBtn: $('#restartBtn'),
+  focusBtn: $('#focusBtn'),
+  focusExit: $('#focusExit'),
   progress: $('#progress'),
   counter: $('#counter'),
   speedLabel: $('#speedLabel'),
@@ -65,6 +67,7 @@ const state = {
   playing: false,
   timer: null,
   docKey: null,
+  docLegacyKey: null,
   docName: '',
   bookmarks: [],
   settings: loadSettings(),
@@ -161,7 +164,14 @@ function loadSettings() {
 
 function loadBookmarks() {
   if (!state.docKey) return [];
-  const raw = readJSON(BOOKMARKS_PREFIX + state.docKey, []);
+  let raw = readJSON(BOOKMARKS_PREFIX + state.docKey, []);
+  if ((!Array.isArray(raw) || raw.length === 0) && state.docLegacyKey) {
+    const legacy = readJSON(BOOKMARKS_PREFIX + state.docLegacyKey, []);
+    if (Array.isArray(legacy) && legacy.length) {
+      raw = legacy;
+      writeJSON(BOOKMARKS_PREFIX + state.docKey, raw);
+    }
+  }
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((bm) => bm && Number.isFinite(bm.index) && typeof bm.text === 'string')
@@ -327,20 +337,24 @@ function restart() {
 
 async function setFocusMode(enabled) {
   document.body.classList.toggle('focus-mode', enabled);
+  setNativeFullscreen(enabled);
   fitWord();
 
   try {
     if (enabled) {
       els.sidebar.classList.remove('open');
       const root = document.documentElement;
-      if (!document.fullscreenElement && typeof root.requestFullscreen === 'function') {
+      // В APK системные панели прячет Java-мост: DOM-fullscreen в WebView
+      // требует собственного WebChromeClient.onShowCustomView и может
+      // оставить пустой экран, поэтому там его не используем.
+      if (!hasNativeFullscreen() && !document.fullscreenElement && typeof root.requestFullscreen === 'function') {
         await root.requestFullscreen();
         // если за время запроса режим уже выключили — выходим из fullscreen
         if (!document.body.classList.contains('focus-mode') && document.fullscreenElement) {
           await document.exitFullscreen();
         }
       }
-    } else if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+    } else if (!hasNativeFullscreen() && document.fullscreenElement && typeof document.exitFullscreen === 'function') {
       await document.exitFullscreen();
     }
   } catch {
@@ -354,6 +368,42 @@ function toggleFocusMode() {
   if (!state.words.length) return;
   setFocusMode(!document.body.classList.contains('focus-mode'));
 }
+
+/**
+ * В APK доступен Java-мост, который прячет системные панели Android.
+ * В обычном браузере его нет — тогда работает только CSS-режим.
+ */
+function hasNativeFullscreen() {
+  try {
+    return !!(globalThis.AndroidFullscreen && typeof globalThis.AndroidFullscreen.setFullscreen === 'function');
+  } catch {
+    return false;
+  }
+}
+
+function setNativeFullscreen(enabled) {
+  try {
+    const bridge = globalThis.AndroidFullscreen;
+    if (bridge && typeof bridge.setFullscreen === 'function') {
+      bridge.setFullscreen(enabled);
+    }
+  } catch {
+    /* мост недоступен — не критично */
+  }
+}
+
+/**
+ * Android-обёртка вызывает это при системной кнопке «Назад»: в
+ * полноэкранном режиме сначала выходим из него, а не закрываем приложение.
+ * Возвращает true, если нажатие обработано.
+ */
+globalThis.rsvpHandleBack = () => {
+  if (document.body.classList.contains('focus-mode')) {
+    setFocusMode(false);
+    return true;
+  }
+  return false;
+};
 
 /* ------------------------------------------------------------------ */
 /* bookmarks                                                           */
@@ -599,6 +649,7 @@ function failLoad(message) {
 function enableControls(enabled) {
   els.playBtn.disabled = !enabled;
   els.restartBtn.disabled = !enabled;
+  els.focusBtn.disabled = !enabled;
   els.progress.disabled = !enabled;
   els.addBookmark.disabled = !enabled;
 }
@@ -608,7 +659,13 @@ function startDocument(file, words) {
   state.words = words;
   state.index = 0;
   state.docName = file.name;
-  state.docKey = hashString(`${file.name}|${file.size}|${file.lastModified}|${words.length}`);
+  // Ключ закладок не включает дату файла: в Android WebView у content://
+  // дата может меняться при каждом открытии. Старый ключ с датой читаем
+  // один раз для совместимости и переносим закладки на новый.
+  state.docKey = hashString(`${file.name}|${file.size}|${words.length}`);
+  state.docLegacyKey = file.lastModified
+    ? hashString(`${file.name}|${file.size}|${file.lastModified}|${words.length}`)
+    : null;
   state.bookmarks = loadBookmarks();
 
   els.stage.classList.add('has-doc');
@@ -957,6 +1014,8 @@ function bindEvents() {
   });
 
   els.restartBtn.addEventListener('click', restart);
+  els.focusBtn.addEventListener('click', toggleFocusMode);
+  els.focusExit.addEventListener('click', () => setFocusMode(false));
 
   els.progress.addEventListener('input', () => {
     pause();
@@ -1054,12 +1113,20 @@ function bindEvents() {
 
   // не продолжаем чтение, пока вкладка скрыта
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause();
+    if (document.hidden) {
+      pause();
+    } else if (document.body.classList.contains('focus-mode')) {
+      // после возврата из фона системные панели могли появиться снова
+      setNativeFullscreen(true);
+    }
   });
 
   // выход из полноэкранного режима по Esc тоже возвращает обычный вид
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) document.body.classList.remove('focus-mode');
+    if (!document.fullscreenElement) {
+      document.body.classList.remove('focus-mode');
+      setNativeFullscreen(false);
+    }
     fitWord();
   });
 
