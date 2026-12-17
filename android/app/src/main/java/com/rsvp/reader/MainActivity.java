@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.util.Log;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
@@ -42,6 +43,11 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+
+        // Не даём экрану гаснуть во время чтения: флаг держится, пока
+        // активность на переднем плане. app.js может включать/выключать его
+        // через AndroidWakeLock (например, только когда текст реально идёт).
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         webView = findViewById(R.id.webview);
         webView.setBackgroundColor(Color.rgb(12, 14, 18));
@@ -82,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
         settings.setBuiltInZoomControls(false);
 
         webView.addJavascriptInterface(new FullscreenBridge(), "AndroidFullscreen");
+        webView.addJavascriptInterface(new WakeLockBridge(), "AndroidWakeLock");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -223,6 +230,23 @@ public class MainActivity extends AppCompatActivity {
                     controller.hide(WindowInsetsCompat.Type.systemBars());
                 } else {
                     controller.show(WindowInsetsCompat.Type.systemBars());
+                }
+            });
+        }
+    }
+
+    /**
+     * Включает/выключает удержание экрана от засыпания.
+     * Вызывается из app.js как AndroidWakeLock.setKeepScreenOn(true/false).
+     */
+    private class WakeLockBridge {
+        @JavascriptInterface
+        public void setKeepScreenOn(final boolean enabled) {
+            runOnUiThread(() -> {
+                if (enabled) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 }
             });
         }
