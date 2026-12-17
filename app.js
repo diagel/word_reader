@@ -45,6 +45,9 @@ const els = {
   speedValue: $('#speedValue'),
   speedHint: $('#speedHint'),
   keepScreenOn: $('#keepScreenOn'),
+  displayModeBtn: $('#displayModeBtn'),
+  displayModeHint: $('#displayModeHint'),
+  wordStack: $('#wordStack'),
   addBookmark: $('#addBookmark'),
   bookmarks: $('#bookmarks'),
   bookmarksEmpty: $('#bookmarksEmpty'),
@@ -61,7 +64,13 @@ const DEFAULT_SETTINGS = {
   background: '#0c0e12',
   speed: 4,
   keepScreenOn: true,
+  // 'fit' — слово подгоняется под ширину экрана (короткие крупнее)
+  // 'stack' — фиксированный размер, поток слов снизу вверх, центральное яркое
+  displayMode: 'fit',
 };
+
+const DISPLAY_MODES = ['fit', 'stack'];
+const STACK_RADIUS = 3; // сколько соседних слов показывать с каждой стороны
 
 const state = {
   words: [],
@@ -163,6 +172,9 @@ function loadSettings() {
   }
   if (raw && typeof raw.keepScreenOn === 'boolean') {
     settings.keepScreenOn = raw.keepScreenOn;
+  }
+  if (raw && DISPLAY_MODES.includes(raw.displayMode)) {
+    settings.displayMode = raw.displayMode;
   }
   return settings;
 }
@@ -287,9 +299,10 @@ function applySettings({ persist = true } = {}) {
   els.speedHint.textContent = `≈ ${Math.round(s.speed * 60)} слов в минуту`;
   if (els.keepScreenOn) els.keepScreenOn.checked = !!s.keepScreenOn;
 
+  updateDisplayModeUI();
   updateKeepScreenOn();
 
-  if (state.words.length) fitWord();
+  if (state.words.length) renderWord();
 
   if (persist) writeJSON(SETTINGS_KEY, s);
 }
@@ -327,15 +340,96 @@ function updateHint() {
 
 function renderWord() {
   const hasDoc = state.words.length > 0;
-  els.word.textContent = hasDoc ? state.words[state.index] : '';
   els.counter.textContent = hasDoc
     ? `${formatNumber(state.index + 1)} / ${formatNumber(state.words.length)}`
     : 'Файл не загружен';
   els.progress.max = String(hasDoc ? state.words.length - 1 : 0);
   els.progress.value = String(hasDoc ? state.index : 0);
   els.progress.disabled = !hasDoc;
-  fitWord();
+
+  if (isStackMode()) {
+    els.word.hidden = true;
+    renderStack();
+  } else {
+    els.wordStack.innerHTML = '';
+    els.word.hidden = false;
+    els.word.textContent = hasDoc ? state.words[state.index] : '';
+    fitWord();
+  }
   if (!state.playing) updateHint();
+}
+
+function isStackMode() {
+  return state.settings.displayMode === 'stack';
+}
+
+/**
+ * Режим «поток»: все слова одного фиксированного размера.
+ * Текущее слово — в центре и яркое, следующие за ним поднимаются
+ * снизу вверх, предыдущие уходят наверх; дальние слова бледнее.
+ */
+function renderStack() {
+  const size = state.settings.fontSize;
+  // строка примерно на 2/3 ширины экрана -> адекватный базовый размер
+  const available = Math.max(80, els.reader.clientWidth - 24);
+  const longest = Math.min(available, size * 11);
+  let best = size;
+  for (let i = Math.max(0, state.index - STACK_RADIUS);
+       i <= Math.min(state.words.length - 1, state.index + STACK_RADIUS); i += 1) {
+    const w = measureText(state.words[i], size);
+    if (w > longest) {
+      best = Math.max(12, Math.floor((size * longest) / w));
+    }
+  }
+  els.wordStack.style.fontSize = `${best}px`;
+  els.wordStack.style.setProperty('--stack-step', `${Math.round(best * 1.5)}px`);
+
+  const frag = document.createDocumentFragment();
+  const from = Math.max(0, state.index - STACK_RADIUS);
+  const to = Math.min(state.words.length - 1, state.index + STACK_RADIUS);
+  for (let i = from; i <= to; i += 1) {
+    const item = document.createElement('div');
+    item.className = 'stack-word';
+    item.textContent = state.words[i];
+    const offset = i - state.index; // <0 — уже прочитано (выше), >0 — впереди (ниже)
+    item.dataset.offset = String(offset);
+    if (offset === 0) item.classList.add('current');
+    else if (offset < 0) item.classList.add('past');
+    else item.classList.add('future');
+    item.style.transform = `translateY(calc(var(--stack-step) * ${-offset}))`;
+    item.style.opacity = offset === 0 ? '1' : String(Math.max(0.12, 0.6 - Math.abs(offset) * 0.16));
+    frag.appendChild(item);
+  }
+  els.wordStack.replaceChildren(frag);
+}
+
+const measureCanvas = document.createElement('canvas');
+
+function measureText(text, size) {
+  const ctx = measureCanvas.getContext('2d');
+  if (!ctx) return text.length * size * 0.5;
+  ctx.font = `${size}px ${state.settings.fontFamily}`;
+  return ctx.measureText(text).width;
+}
+
+function updateDisplayModeUI() {
+  const stack = isStackMode();
+  els.reader.classList.toggle('stack-mode', stack);
+  if (els.displayModeBtn) {
+    els.displayModeBtn.textContent = stack ? 'Режим: поток слов' : 'Режим: подгонка по ширине';
+  }
+  if (els.displayModeHint) {
+    els.displayModeHint.textContent = stack
+      ? 'Слова одного размера идут потоком снизу вверх. Текущее слово в центре — яркое, остальные бледнее.'
+      : 'Короткие слова показываются крупнее — каждое слово подгоняется под ширину экрана.';
+  }
+}
+
+function toggleDisplayMode() {
+  const idx = DISPLAY_MODES.indexOf(state.settings.displayMode);
+  state.settings.displayMode = DISPLAY_MODES[(idx + 1) % DISPLAY_MODES.length];
+  applySettings();
+  toast(isStackMode() ? 'Режим потока слов' : 'Режим подгонки по ширине');
 }
 
 /**
@@ -414,7 +508,7 @@ function restart() {
 async function setFocusMode(enabled) {
   document.body.classList.toggle('focus-mode', enabled);
   setNativeFullscreen(enabled);
-  fitWord();
+  renderWord();
 
   try {
     if (enabled) {
@@ -437,7 +531,7 @@ async function setFocusMode(enabled) {
     /* браузер может запретить fullscreen — остаётся режим без панелей */
   }
 
-  fitWord();
+  renderWord();
 }
 
 function toggleFocusMode() {
@@ -1130,6 +1224,10 @@ function bindEvents() {
     setSpeed(Number(els.speedRange.value) || DEFAULT_SETTINGS.speed);
   });
 
+  if (els.displayModeBtn) {
+    els.displayModeBtn.addEventListener('click', toggleDisplayMode);
+  }
+
   if (els.keepScreenOn) {
     els.keepScreenOn.addEventListener('change', () => {
       state.settings.keepScreenOn = els.keepScreenOn.checked;
@@ -1185,6 +1283,9 @@ function bindEvents() {
     } else if (event.code === 'KeyR') {
       event.preventDefault();
       restart();
+    } else if (event.code === 'KeyM') {
+      event.preventDefault();
+      toggleDisplayMode();
     } else if (event.code === 'KeyF') {
       event.preventDefault();
       toggleFocusMode();
@@ -1217,13 +1318,13 @@ function bindEvents() {
       document.body.classList.remove('focus-mode');
       setNativeFullscreen(false);
     }
-    fitWord();
+    renderWord();
   });
 
   // после изменения размера окна или выхода из fullscreen
   // пересчитываем размер слова, чтобы оно снова помещалось
   window.addEventListener('resize', () => {
-    if (state.words.length) fitWord();
+    if (state.words.length) renderWord();
   });
 }
 

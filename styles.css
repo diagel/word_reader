@@ -288,6 +288,48 @@ body {
   user-select: none;
 }
 
+/* ---------- режим «поток слов» (фиксированный размер) ---------- */
+
+.word-stack {
+  position: relative;
+  width: 100%;
+  height: calc(var(--reader-size, 64px) * 9);
+  max-height: 100%;
+  font-family: var(--reader-font);
+  color: var(--reader-color);
+  user-select: none;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.reader.stack-mode {
+  gap: 8px;
+}
+
+.stack-word {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin-top: -0.55em; /* половина строки (line-height 1.1) — точное центрирование */
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1.1;
+  transition: transform 220ms ease-out, opacity 220ms ease-out;
+}
+
+.stack-word.current {
+  font-weight: 700;
+  opacity: 1 !important;
+  filter: none;
+}
+
+.stack-word.past,
+.stack-word.future {
+  font-weight: 400;
+  filter: blur(0.3px);
+}
+
 .reader-hint {
   min-height: 18px;
   font-size: 13px;
