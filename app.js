@@ -44,6 +44,7 @@ const els = {
   speedRange: $('#speedRange'),
   speedValue: $('#speedValue'),
   speedHint: $('#speedHint'),
+  keepScreenOn: $('#keepScreenOn'),
   addBookmark: $('#addBookmark'),
   bookmarks: $('#bookmarks'),
   bookmarksEmpty: $('#bookmarksEmpty'),
@@ -59,6 +60,7 @@ const DEFAULT_SETTINGS = {
   color: '#f2f1ea',
   background: '#0c0e12',
   speed: 4,
+  keepScreenOn: true,
 };
 
 const state = {
@@ -159,6 +161,9 @@ function loadSettings() {
   if (raw && Number.isFinite(raw.speed)) {
     settings.speed = clamp(raw.speed, 0.5, 20);
   }
+  if (raw && typeof raw.keepScreenOn === 'boolean') {
+    settings.keepScreenOn = raw.keepScreenOn;
+  }
   return settings;
 }
 
@@ -190,6 +195,74 @@ function saveBookmarks() {
 }
 
 /* ------------------------------------------------------------------ */
+/* keep screen awake                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Не даём телефону гасить экран во время чтения.
+ * - В APK: AndroidWakeLock.setKeepScreenOn -> FLAG_KEEP_SCREEN_ON.
+ * - В браузере: Wake Lock API (если поддерживается).
+ * Экран держится включённым, пока настройка «Не гасить экран» включена и
+ * приложение на переднем плане; в фоне блокировка снимается сама.
+ */
+let nativeWakeLock = null;
+let systemWakeLock = null;
+
+function setNativeKeepScreenOn(enabled) {
+  try {
+    const bridge = globalThis.AndroidWakeLock;
+    if (bridge && typeof bridge.setKeepScreenOn === 'function') {
+      bridge.setKeepScreenOn(enabled);
+      return true;
+    }
+  } catch {
+    /* мост недоступен — не критично */
+  }
+  return false;
+}
+
+async function releaseSystemWakeLock() {
+  if (systemWakeLock) {
+    try {
+      await systemWakeLock.release();
+    } catch {
+      /* уже освобождён */
+    }
+    systemWakeLock = null;
+  }
+}
+
+async function acquireSystemWakeLock() {
+  if (!('wakeLock' in navigator) || !navigator.wakeLock) return;
+  if (systemWakeLock) return;
+  try {
+    systemWakeLock = await navigator.wakeLock.request('screen');
+    // система может снять блокировку сама (например, при уходе в фон)
+    systemWakeLock.addEventListener('release', () => {
+      systemWakeLock = null;
+    });
+  } catch {
+    /* браузер мог отказать (экономия заряда, не тот контекст) */
+  }
+}
+
+function updateKeepScreenOn() {
+  const enabled = !!state.settings.keepScreenOn && !document.hidden;
+
+  nativeWakeLock = enabled ? setNativeKeepScreenOn(true) : false;
+  if (!enabled) {
+    setNativeKeepScreenOn(false);
+    nativeWakeLock = null;
+  }
+
+  if (enabled && !nativeWakeLock) {
+    acquireSystemWakeLock();
+  } else {
+    releaseSystemWakeLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* settings                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -212,6 +285,9 @@ function applySettings({ persist = true } = {}) {
   els.speedValue.textContent = `${formatSpeed(s.speed)} слов/с`;
   els.speedLabel.textContent = `${formatSpeed(s.speed)} слов/с`;
   els.speedHint.textContent = `≈ ${Math.round(s.speed * 60)} слов в минуту`;
+  if (els.keepScreenOn) els.keepScreenOn.checked = !!s.keepScreenOn;
+
+  updateKeepScreenOn();
 
   if (state.words.length) fitWord();
 
@@ -1054,6 +1130,16 @@ function bindEvents() {
     setSpeed(Number(els.speedRange.value) || DEFAULT_SETTINGS.speed);
   });
 
+  if (els.keepScreenOn) {
+    els.keepScreenOn.addEventListener('change', () => {
+      state.settings.keepScreenOn = els.keepScreenOn.checked;
+      applySettings();
+      toast(state.settings.keepScreenOn
+        ? 'Экран не будет гаснуть во время чтения'
+        : 'Обычное отключение экрана включено');
+    });
+  }
+
   els.sidebarToggle.addEventListener('click', () => {
     els.sidebar.classList.toggle('open');
   });
@@ -1115,9 +1201,13 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       pause();
-    } else if (document.body.classList.contains('focus-mode')) {
+    } else {
       // после возврата из фона системные панели могли появиться снова
-      setNativeFullscreen(true);
+      if (document.body.classList.contains('focus-mode')) {
+        setNativeFullscreen(true);
+      }
+      // в фоне браузер/система снимают блокировку — восстанавливаем её
+      updateKeepScreenOn();
     }
   });
 

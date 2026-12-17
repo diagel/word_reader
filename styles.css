@@ -453,6 +453,19 @@ input[type='color']::-webkit-color-swatch {
   gap: 12px;
 }
 
+.row > label {
+  margin: 0;
+  cursor: pointer;
+}
+
+input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .hint {
   color: var(--faint);
   font-size: 12px;
