@@ -32,6 +32,7 @@
 
       <div class="reader" id="reader" hidden>
         <div class="word" id="word"></div>
+        <div class="word-stack" id="wordStack" aria-hidden="true"></div>
         <div class="reader-hint" id="readerHint"></div>
       </div>
 
@@ -65,6 +66,11 @@
       <div class="field">
         <label for="fontSizeRange">Размер шрифта <span class="value" id="fontSizeValue">64 px</span></label>
         <input type="range" id="fontSizeRange" min="24" max="200" step="1" value="64" />
+      </div>
+
+      <div class="field">
+        <button class="btn small" id="displayModeBtn" type="button">Режим: подгонка по ширине</button>
+        <div class="hint" id="displayModeHint">Короткие слова показываются крупнее — каждое слово подгоняется под ширину экрана.</div>
       </div>
 
       <div class="field">
@@ -115,6 +121,7 @@
         <p><kbd>↑</kbd> <kbd>↓</kbd> скорость</p>
         <p><kbd>B</kbd> добавить закладку</p>
         <p><kbd>R</kbd> начать заново</p>
+        <p><kbd>M</kbd> режим отображения</p>
         <p><kbd>F</kbd> полноэкранный режим</p>
       </div>
     </aside>
